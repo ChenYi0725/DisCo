@@ -1,0 +1,13 @@
+Recommended TSP datasets for this code:
+
+1) TSPLIB / TSPLIB95
+   - Best for benchmarking and small supervised experiments.
+   - Put .tsp and .opt.tour files in data/tsplib/
+
+2) Random Euclidean TSP (generated on the fly)
+   - Best for training many small/medium instances like TSP20/TSP50/TSP100.
+   - This package includes RandomEuclideanTSPDataset for that workflow.
+
+Important:
+- The random dataset in this package uses nearest-neighbor + 2-opt pseudo-labels by default.
+- For stronger supervision, replace pseudo-label generation with Concorde/LKH or exact solver outputs.
