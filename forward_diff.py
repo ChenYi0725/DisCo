@@ -129,46 +129,63 @@ class ForwardDiffusion():
     def forward_diffusion(self, X, E, ts):
         """
         Args:
-        X: (batch, n_node, n_node_type)
+        X: (batch, n_node, n_node_type) or None
         E: (batch, n_node, n_node, n_edge_type)
         ts: (batch)
         """
-        assert len(X.shape) == 3
-        assert len(E.shape) == 4 
-        n_node_type = X.shape[-1]
+
+        assert len(E.shape) == 4
+
+        # ========= 判斷 node 是否存在 =========
+        use_node = (X is not None) and self.diffuse_node
+
+        if use_node:
+            assert len(X.shape) == 3
+            n_node_type = X.shape[-1]
+        else:
+            n_node_type = 1  # dummy
+
         n_edge_type = E.shape[-1]
 
-        E_qt0, X_qt0 = self.transition(ts) # (batch, n_edge_type, n_edge_type)
+        # ========= transition =========
+        E_qt0, X_qt0 = self.transition(ts)
 
-        if n_node_type <= 1: assert X_qt0 == None
+        # ========= E diffusion =========
+        E_idx = torch.max(E, dim=3)[1]
 
-        # --------------- Sampling E_t --------------------
-        E_idx = torch.max(E, dim=3)[1] # turns the one-hot vecs into the indexes
-        
         batch, n_node, _ = E_idx.shape
         E_idx = E_idx.view(batch, n_node * n_node)
-        E_qt0_rows_reg = E_qt0[torch.arange(batch, device=self.device).repeat_interleave(n_node*n_node),
-                        E_idx.flatten().long(),
-                        :] # (batch * n_node * n_node, n_edge_type)
+
+        E_qt0_rows_reg = E_qt0[
+            torch.arange(batch, device=self.device).repeat_interleave(n_node * n_node),
+            E_idx.flatten().long(),
+            :
+        ]
+
         E_t = torch.distributions.categorical.Categorical(E_qt0_rows_reg)
         E_t = E_t.sample().view(batch, n_node, n_node)
-        E_t = batch_symmetrize(E_t) # manually set the topology to be undirected
 
-        # --------------- Sampling X_t --------------------
-        if X_qt0 != None:
-            X_idx = torch.max(X, dim=2)[1] # turns the one-hot vecs into the indexes
-            
+        E_t = batch_symmetrize(E_t)
+
+        # ========= X diffusion（只在需要時） =========
+        if use_node:
+            X_idx = torch.max(X, dim=2)[1]
+
             batch, n_node = X_idx.shape
-            X_qt0_rows_reg = X_qt0[torch.arange(batch, device=self.device).repeat_interleave(n_node),
-                            X_idx.flatten().long(),
-                            :] # (batch * n_node * n_node, n_edge_type)
+            X_qt0_rows_reg = X_qt0[
+                torch.arange(batch, device=self.device).repeat_interleave(n_node),
+                X_idx.flatten().long(),
+                :
+            ]
+
             X_t = torch.distributions.categorical.Categorical(X_qt0_rows_reg)
             X_t = X_t.sample().view(batch, n_node)
+
         else:
-            X_t = X
-        
-        # --------------- Remove self-loops --------------------
-        diag_mask = torch.eye(E_t.shape[1], dtype=torch.bool).unsqueeze(0).expand(E_t.shape[0],-1,-1)
+            X_t = X   # = None 或原值
+
+        # ========= remove self loop =========
+        diag_mask = torch.eye(E_t.shape[1], dtype=torch.bool).unsqueeze(0).expand(E_t.shape[0], -1, -1)
         E_t[diag_mask] = 0
-        
+
         return X_t, E_t

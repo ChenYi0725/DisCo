@@ -180,7 +180,7 @@ def generate(diffuser, model, sampler, n_sample=3, n_node=None):
     X, E, node_mask = sampler.sample(diffuser, model, n_node)
     return X, E, node_mask, n_node
 
-train_set = SpectreDataset(root='data', name=args.dataset, split='train')
+train_set = SpectreDataset(root='data', name=args.dataset, split='train') # 載入圖資料
 val_set = SpectreDataset(root='data', name=args.dataset, split='val')
 test_set = SpectreDataset(root='data', name=args.dataset, split='test')
 
@@ -228,7 +228,7 @@ train_loss = CELoss
 add_auxiliary_feature = AuxFeatures(aux_feas, max_n_nodes)
 diffuser = ForwardDiffusion(n_node_type, n_edge_type, forward_type=args.diff_type,\
                             node_marginal=X_marginal, edge_marginal=E_marginal, device=device,
-                            time_exponential=args.beta, time_base=args.alpha)
+                            time_exponential=args.beta, time_base=args.alpha)# 對 node / edge type 加噪
 
 example_data = train_set[0]
 X_t, E_t, y_t = add_auxiliary_feature(*to_dense(example_data))
